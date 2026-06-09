@@ -1,0 +1,10 @@
+# Build/reference artifacts
+*.zip
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Editor
+.vscode/
+*.log
