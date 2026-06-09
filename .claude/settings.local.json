@@ -6,7 +6,20 @@
       "Bash(gh --version)",
       "Bash(git init *)",
       "Bash(git config *)",
-      "Bash(git add *)"
+      "Bash(git add *)",
+      "Bash(git commit -q -m ' *)",
+      "Bash(gh repo *)",
+      "Bash(gh api *)",
+      "Bash(vercel --version)",
+      "Bash(vercel whoami *)",
+      "Bash(npm ls *)",
+      "Bash(vercel link *)",
+      "Bash(vercel deploy *)",
+      "Bash(curl -s https://audit-check-system.vercel.app/)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" https://audit-check-system.vercel.app/app.js)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" https://audit-check-system.vercel.app/db.js)",
+      "Bash(git push *)",
+      "Bash(git check-ignore *)"
     ]
   }
 }

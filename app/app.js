@@ -54,6 +54,89 @@
     return `<span class="${cls} border px-2.5 py-1 rounded-full font-label-xs">${esc(text)}</span>`;
   }
 
+  /* ===================================================================
+   *  GPT 구성 점검 — 체크리스트 / 법령매핑 페이지 내용이 적절히 구성됐는지
+   *  서버 함수(/api/gpt-check)가 GPT_API_KEY로 OpenAI 호출 → 결과만 수신
+   * =================================================================== */
+  // 오른쪽 패널 카드(점검 실행 버튼 + 결과 영역) 마크업
+  function gptPanelHtml(idPrefix, desc) {
+    return tile("bg-violet-50/40 border-violet-100 relative overflow-hidden", `
+      <div class="absolute right-[-20px] top-[-20px] text-violet-200/50 pointer-events-none"><span class="material-symbols-outlined text-[120px]">smart_toy</span></div>
+      <div class="flex items-center gap-2 mb-2 relative z-10">
+        <div class="w-8 h-8 rounded-lg bg-violet-600 text-white flex items-center justify-center shadow-md"><span class="material-symbols-outlined text-[18px]">fact_check</span></div>
+        <h3 class="font-title-lg text-title-lg text-violet-900">GPT 구성 점검</h3>
+      </div>
+      <p class="font-label-xs text-on-surface-variant mb-3 relative z-10">${esc(desc)}</p>
+      <button id="${idPrefix}Btn" class="w-full h-11 bg-violet-600 text-white rounded-lg font-label-md hover:bg-violet-700 transition-colors shadow-md flex items-center justify-center gap-2 relative z-10"><span class="material-symbols-outlined text-[20px]">smart_toy</span>GPT 점검 실행</button>
+      <div id="${idPrefix}Out" class="mt-4 relative z-10"></div>
+    `);
+  }
+
+  // GPT 점검 결과(JSON) → 패널 HTML
+  function renderGptResult(data) {
+    const levelMap = {
+      ok: { cls: "bg-teal-50 text-teal-700 border-teal-200", icon: "check_circle" },
+      warn: { cls: "bg-orange-50 text-orange-700 border-orange-200", icon: "warning" },
+      issue: { cls: "bg-red-50 text-red-700 border-red-200", icon: "error" },
+    };
+    const findings = Array.isArray(data.findings) ? data.findings : [];
+    const items = findings.map((f) => {
+      const m = levelMap[f.level] || levelMap.warn;
+      return `<div class="border ${m.cls} rounded-xl p-3 flex gap-2 items-start">
+        <span class="material-symbols-outlined text-[18px] shrink-0">${m.icon}</span>
+        <div class="min-w-0"><p class="font-label-md font-bold">${esc(f.title || "")}</p>
+        <p class="font-label-xs mt-0.5 leading-relaxed">${esc(f.detail || "")}</p></div></div>`;
+    }).join("");
+    const score = typeof data.score === "number" ? data.score : null;
+    const scoreColor = score == null ? "" : score >= 80 ? "text-teal-700" : score >= 60 ? "text-orange-600" : "text-red-600";
+    return `
+      <div class="bg-white rounded-xl border border-violet-100 p-3 mb-3">
+        <div class="flex items-center justify-between mb-1">
+          <span class="font-label-md font-bold text-violet-900 flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">summarize</span>점검 요약</span>
+          ${score != null ? `<span class="font-label-xs font-bold ${scoreColor}">구성 점수 ${score}/100</span>` : ""}
+        </div>
+        <p class="font-label-xs text-on-surface-variant leading-relaxed">${esc(data.summary || "(요약 없음)")}</p>
+      </div>
+      <div class="space-y-2">${items || '<p class="font-label-xs text-outline">표시할 점검 항목이 없습니다.</p>'}</div>
+      <p class="font-label-xs text-outline mt-3 flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">info</span>GPT 점검 결과는 참고용 초안입니다. 최종 판단은 감사자가 확인하세요.${data.model ? " (모델: " + esc(data.model) + ")" : ""}</p>`;
+  }
+
+  // 점검 실행: 버튼/결과 영역을 받아 /api/gpt-check 호출
+  async function runGptCheck(kind, payload, btnSel, outSel) {
+    const btn = $(btnSel);
+    const out = $(outSel);
+    if (!btn || !out) return;
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.classList.add("opacity-70", "cursor-not-allowed");
+    btn.innerHTML = `<span class="material-symbols-outlined text-[20px] animate-spin">progress_activity</span>GPT 점검 중…`;
+    out.innerHTML = `<div class="bg-white border border-violet-100 rounded-xl p-3 font-label-xs text-on-surface-variant flex items-center gap-2"><span class="material-symbols-outlined text-[18px] text-violet-600 animate-spin">progress_activity</span>GPT가 내용 구성을 점검하고 있습니다…</div>`;
+    try {
+      const res = await fetch("/api/gpt-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, payload }),
+      });
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        throw new Error(e.error || `요청 실패 (HTTP ${res.status})`);
+      }
+      const data = await res.json();
+      out.innerHTML = renderGptResult(data);
+      toast("GPT 구성 점검이 완료되었습니다.", "ok");
+    } catch (err) {
+      out.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 font-label-xs flex gap-2 items-start">
+        <span class="material-symbols-outlined text-[18px] shrink-0">error</span>
+        <div><b>GPT 점검을 사용할 수 없습니다.</b><br/>${esc(err.message)}<br/>
+        <span class="text-outline">※ 정적 서버(python http.server)에서는 /api 함수가 동작하지 않습니다. Vercel 배포본 또는 <code>vercel dev</code>로 실행하세요.</span></div></div>`;
+      toast("GPT 점검 호출에 실패했습니다.", "err");
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove("opacity-70", "cursor-not-allowed");
+      btn.innerHTML = orig;
+    }
+  }
+
   /* ---------- 모듈 정의 (상단 서브내비) ---------- */
   const MODULES = [
     { route: "dashboard", label: "대시보드", icon: "dashboard" },
@@ -780,6 +863,7 @@
             <button id="aiBtn" class="mt-3 w-full h-11 bg-primary text-white rounded-lg font-label-md hover:bg-primary/90 transition-colors shadow-md flex items-center justify-center gap-2"><span class="material-symbols-outlined text-[20px]">search</span>관련 법령 추천</button>
             <div id="aiOut" class="mt-4 space-y-2"></div>
           `)}
+          ${gptPanelHtml("gptChk", "GPT가 이 계약의 체크리스트(점검영역·법령 매핑·AI 판정)가 적절하게 구성되었는지 점검합니다.")}
         </div>
       </div>`;
 
@@ -856,6 +940,25 @@
           <p class="font-label-xs text-on-surface-variant mt-0.5">관련 점검항목: ${esc(r.item)}</p></div>
         </div>`).join("") +
         `<p class="font-label-xs text-outline mt-2">⚠ AI 추천은 참고용 초안입니다. 최종 적용 법령은 감사자가 확인하세요.</p>`;
+    });
+
+    // GPT 구성 점검 — 체크리스트
+    $("#gptChkBtn").addEventListener("click", () => {
+      const payload = {
+        case: curCase
+          ? { title: curCase.title, contract_no: curCase.contract_no, amount: curCase.amount, dept: curCase.target_dept, audit_type: curCase.audit_type }
+          : null,
+        items: CHECKLIST_TEMPLATE.map((c) => {
+          const saved = chkResult(curId, c.code);
+          return {
+            code: c.code, item: c.item, law: c.law,
+            ai_verdict: c.ai_verdict, ai_note: c.ai_note,
+            auditor_verdict: saved ? saved.verdict : null,
+            auditor_note: saved ? saved.note : null,
+          };
+        }),
+      };
+      runGptCheck("checklist", payload, "#gptChkBtn", "#gptChkOut");
     });
   }
 
@@ -1258,16 +1361,21 @@
       ${needUpdate ? `<div class="bento-tile p-md mb-6 bg-orange-50/60 border-orange-100 flex items-center gap-3">
         <span class="material-symbols-outlined text-orange-500">update</span>
         <p class="font-body-sm text-orange-700"><b>${needUpdate}건</b>의 매핑이 구버전 법령 기준입니다. 법제처 동기화 결과 개정이 감지되어 현행화가 필요합니다.</p></div>` : ""}
-      ${tile("p-0 overflow-hidden", `
-        <div class="p-5 border-b border-outline-variant/30 bg-white/50 flex items-center justify-between">
-          <h3 class="font-title-lg text-title-lg flex items-center gap-2"><span class="material-symbols-outlined text-primary">balance</span>감사항목 × 법령 매핑 (${maps.length})</h3>
-          <span class="font-label-xs text-outline flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">sync</span>법제처 Open API 정기 동기화</span>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        ${tile("lg:col-span-8 p-0 overflow-hidden", `
+          <div class="p-5 border-b border-outline-variant/30 bg-white/50 flex items-center justify-between">
+            <h3 class="font-title-lg text-title-lg flex items-center gap-2"><span class="material-symbols-outlined text-primary">balance</span>감사항목 × 법령 매핑 (${maps.length})</h3>
+            <span class="font-label-xs text-outline flex items-center gap-1"><span class="material-symbols-outlined text-[16px]">sync</span>법제처 Open API 정기 동기화</span>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+            <thead><tr>${["감사항목","적용 법령","버전","현행여부","연결 계약",""].map((h)=>`<th class="px-5 py-3 font-label-md text-on-surface-variant bg-slate-50/50">${h}</th>`).join("")}</tr></thead>
+            <tbody class="divide-y divide-outline-variant/20">${rows}</tbody>
+          </table></div>
+        `)}
+        <div class="lg:col-span-4">
+          ${gptPanelHtml("gptLaw", "GPT가 감사항목과 법령 매핑이 정확하고 현행 기준에 맞게 적절하게 구성되었는지 점검합니다.")}
         </div>
-        <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
-          <thead><tr>${["감사항목","적용 법령","버전","현행여부","연결 계약",""].map((h)=>`<th class="px-5 py-3 font-label-md text-on-surface-variant bg-slate-50/50">${h}</th>`).join("")}</tr></thead>
-          <tbody class="divide-y divide-outline-variant/20">${rows}</tbody>
-        </table></div>
-      `)}`;
+      </div>`;
 
     view.innerHTML = shell("law", "법령매핑", "감사항목과 법령의 매핑을 조직 자산화 + 개정 이력 추적·현행화 (Layer 2)", body);
 
@@ -1280,6 +1388,20 @@
         toast("법령 매핑을 현행화했습니다.", "ok");
         renderLaw();
       });
+    });
+
+    // GPT 구성 점검 — 법령매핑
+    $("#gptLawBtn").addEventListener("click", () => {
+      const payload = {
+        mappings: maps.map((m) => ({
+          code: m.audit_item_code,
+          item: m.audit_item_name,
+          law_name: m.law_name,
+          law_version: m.law_version,
+          is_current: m.is_current,
+        })),
+      };
+      runGptCheck("law", payload, "#gptLawBtn", "#gptLawOut");
     });
   }
 

@@ -120,6 +120,54 @@
 </style>
 </head>
 <body class="text-on-surface overflow-x-hidden min-h-screen flex flex-col pl-[72px] lg:pl-[240px]">
+<!-- 비밀번호 잠금 오버레이 -->
+<div id="lock-overlay" class="fixed inset-0 z-[9999] flex items-center justify-center bg-primary/95 backdrop-blur-sm">
+  <form id="lock-form" class="w-full max-w-sm mx-4 bg-surface rounded-2xl shadow-2xl p-8 flex flex-col items-center gap-5">
+    <div class="flex items-center justify-center w-16 h-16 rounded-full bg-primary-container text-on-primary-container">
+      <span class="material-symbols-outlined" style="font-size:36px;">lock</span>
+    </div>
+    <div class="text-center">
+      <h1 class="text-xl font-bold text-on-surface">접근 제한</h1>
+      <p class="text-sm text-on-secondary-container mt-1">계속하려면 비밀번호를 입력하세요.</p>
+    </div>
+    <input id="lock-input" type="password" inputmode="numeric" autocomplete="off" autofocus
+      class="w-full text-center tracking-widest text-lg rounded-xl border border-outline-variant bg-surface-container-low px-4 py-3 focus:border-primary focus:ring-2 focus:ring-primary/40 outline-none"
+      placeholder="비밀번호" />
+    <p id="lock-error" class="text-sm text-error h-5 hidden">비밀번호가 올바르지 않습니다.</p>
+    <button type="submit"
+      class="w-full rounded-xl bg-primary text-on-primary font-semibold py-3 hover:bg-primary-container transition-colors">
+      확인
+    </button>
+  </form>
+</div>
+<script>
+(function () {
+  var PASSWORD = "9810";
+  var overlay = document.getElementById("lock-overlay");
+  var form = document.getElementById("lock-form");
+  var input = document.getElementById("lock-input");
+  var error = document.getElementById("lock-error");
+
+  // 잠금 동안 스크롤 방지
+  document.documentElement.style.overflow = "hidden";
+  document.body.style.overflow = "hidden";
+
+  setTimeout(function () { input.focus(); }, 50);
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (input.value === PASSWORD) {
+      overlay.remove();
+      document.documentElement.style.overflow = "";
+      document.body.style.overflow = "";
+    } else {
+      error.classList.remove("hidden");
+      input.value = "";
+      input.focus();
+    }
+  });
+})();
+</script>
 <!-- Main Content Area -->
 <main id="view" class="flex-1 w-full max-w-[1600px] mx-auto p-4 md:p-8 pb-32">
 <!-- Bento Grid Container -->
